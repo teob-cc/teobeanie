@@ -1,6 +1,6 @@
 ---
 name: operate
-description: Run Teobeanie behaviours in a house with the owner's consent, over Teobeanie's MCP tools. Takes one shadow instance active only after the owner has seen its specs, its replay and at least a day of its shadow decisions and says yes, naming the rollback revision first; puts an instance back to shadow; rolls back a revision; promotes a shadow twin; covers the global pause, commands, and what to do when an action is refused or fails. Use when asked to activate, enable, go live, switch an instance to active or back to shadow, roll back, promote, pause or resume, send a behaviour a command, or when the panel or the chat reports a refused or failed action.
+description: Run Teobeanie behaviours in a house with the owner's consent, over Teobeanie's MCP tools. Takes one instance active only after the owner has seen its specs and its replay (and, unless they skip it, a day of its shadow decisions) and says yes, naming the rollback revision first; puts an instance back to shadow; rolls back a revision; promotes a shadow twin; covers the global pause, commands, and what to do when an action is refused or fails. Use when asked to activate, enable, go live, switch an instance to active or back to shadow, roll back, promote, pause or resume, send a behaviour a command, or when the panel or the chat reports a refused or failed action.
 ---
 
 # Operate behaviours
@@ -12,16 +12,19 @@ the first real uses.
 
 It runs over the `teobeanie` MCP tools. The operate tools are marked destructive, so
 the client asks the person before each call. Every change is one revision of the
-working set, journaled with `mcp:<you>`. The add-on checks too: `instance_mode` refuses
-`active` unless the instance's specs pass now and it decided in shadow within the last
-24 hours, and a guard leaves `active` only with a reason. The skill's rules come first;
+working set, journaled with `mcp:<you>`. The add-on checks too: `instance_mode` (and
+`instance_upsert` with `mode: "active"`) refuses `active` unless the instance's specs
+pass now, and a guard leaves `active` only with a reason. Shadow first is optional for
+the platform: its answer reports the last shadow decision, if any. The skill's rules come first;
 the platform's checks are the floor under them.
 
 ## Rules
 
 - **Active only on the owner's yes.** Before asking, they have seen: the specs green,
-  the replay report, and at least a day of the instance's shadow decisions. A yes is
-  for one instance; the next one needs its own. *Why:* the owner lives with what it
+  the replay report, and at least a day of the instance's shadow decisions, unless
+  they chose to skip shadow ("make it active now"): then the specs and the replay are
+  the evidence, and say that the shadow day was skipped. A yes is for one instance;
+  the next one needs its own. *Why:* the owner lives with what it
   does, so the decision is theirs, from evidence.
 - **Name the rollback revision before the change.** Say which revision the house goes
   back to (`revisions`, the newest) and how (`rollback`, or the instance back to
@@ -81,17 +84,20 @@ one question: "Make `<key>` active? It will switch `<entities>`. To undo: back t
 shadow, or `rollback` to revision `<n>`."
 
 Not enough evidence is a valid answer. Less than a day, or a path that never ran (no
-one came home after dark), means wait. Say which path is still unseen.
+one came home after dark), means wait. Say which path is still unseen. The owner may
+still say go: shadow is the default, not a requirement.
 
 ## 2. Go active
 
 1. `revisions` with `limit: 1`: the newest revision is the rollback target. Say it.
 2. `instance_mode` with `key: "<key>"` and `mode: "active"`. The answer has its
    `revision`, the `checks` it ran (specs, the last shadow decision) and the `rollback`.
+   A new instance the owner wants acting at once goes in with `instance_upsert` and
+   `mode: "active"` instead: the same specs check, one revision.
 3. `heuristics`: the instance shows `mode: active`.
 
 A refusal says which check failed. Tell the owner, and go back to gathering evidence
-(a red spec is a `develop` fix; no shadow decision means wait). Use `override_reason`
+(a red spec is a `develop` fix). Use `override_reason`
 only as the rules say.
 
 If the answer says it `runs: shadow`, the add-on's `shadow_mode` emergency switch is

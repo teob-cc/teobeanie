@@ -75,7 +75,8 @@ automations' calls next to them, with a green tick where both did the same.
 A day later, ask your agent how they did. It reads the shadow decisions with you
 (`operate` skill), and when you say yes it makes one instance active, after naming the
 revision to roll back to. Teobeanie checks too: it refuses to make an instance active
-unless its specs pass and it has decided in shadow within the last day. No tool
+unless its specs pass. Shadow first is optional: an instance you trust can go in
+active at once. No tool
 switches a device: behaviours do, through the same safety gate as always. Ask it "why did the hall light go off at 21:14?" at any time (`explain`
 skill): it answers from the journal, with the event ids.
 
@@ -167,7 +168,7 @@ the bridge are journaled with your Home Assistant user.
 | The bridge refused: `forbidden: client … is not in the allowed networks` (403) | Your machine's address is outside the add-on's `mcp_networks` option (default: the private LAN ranges and Tailscale), which applies to ingress only. Add your network there and restart the add-on |
 | Home Assistant rejected the token | Make a new long-lived token and save it to the file again |
 | A change was rejected | The add-on keeps the previous config, and the folder is as it was. The tool's answer says why (also the add-on's log and the panel's Heuristics tab). Fix it and try again |
-| "refused: … stays shadow because …" | Teobeanie makes an instance active only when its specs pass and it decided in shadow within the last day. Fix the spec, or wait for a decision |
+| "refused: … stays shadow because …" | Teobeanie makes an instance active only when its specs pass. Fix the spec |
 | An instance stays in shadow after "active" | Someone turned the add-on's `shadow_mode` emergency switch on. Turn it off on the add-on's Configuration tab and restart; every instance set to active then acts |
 
 Teobeanie is alpha (0.4). Its MCP tools explore all of Home Assistant (`ha_registry`,
