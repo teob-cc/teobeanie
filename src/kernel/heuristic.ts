@@ -231,6 +231,8 @@ export interface DecideCtx<P> {
   readonly now: number;
   readonly params: P;
   readonly instance: string;
+  /** The instance's mode as it decides: shadow decides and journals but never acts. Unset: active. */
+  readonly mode?: "shadow" | "active";
   /** Snapshot read of a declared (watched or read) entity. Every read is journaled with the decision. */
   get(entity: string): Observed | undefined;
   value(entity: string): Value | undefined;

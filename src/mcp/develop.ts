@@ -10,11 +10,12 @@
 // revision with `by: mcp:<caller>`. A tool reports the revision it made; the MCP
 // journal records it with the call (tool_calls).
 //
-// The platform's own guardrails sit here, under the ones the agent skills carry:
-// instance_upsert never makes an instance active; instance_mode makes one active only
-// when its specs pass now and it decided in shadow within the last day, or with a
-// reason that is journaled; a guard leaves active only with a reason; scope_add only
-// observes, scope_operate takes a reason. Write tools are annotated readOnlyHint false,
+// The platform's own guardrails sit here, under the ones the agent skills carry: an
+// instance becomes active (instance_upsert adding it so, or instance_mode) only when its
+// specs pass now, or with a reason that is journaled; shadow first is optional, and the
+// answer says when it last decided in shadow; instance_upsert never changes an active
+// instance; a guard leaves active only with a reason; scope_add only observes,
+// scope_operate takes a reason. Write tools are annotated readOnlyHint false,
 // operate tools destructiveHint true, so a client can ask its person first.
 
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, rmdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
@@ -441,6 +442,24 @@ export function createDevelopTools(deps: DevelopToolDeps): AnnotatedTool[] {
 
   // ---- develop ----
 
+  /**
+   * The checks before an instance acts: its heuristic's specs, run now, must pass. Shadow
+   * first is optional: its last shadow decision of the day is reported, not required.
+   */
+  const activeChecks = async (key: string, heuristic: string): Promise<{ checks: Record<string, unknown>; refusals: string[] }> => {
+    const files = specsOf(heuristic);
+    const run = files.length > 0 ? await runSpecs({ configDir: deps.configDir, files, ...(deps.specTimeoutMs !== undefined ? { timeoutMs: deps.specTimeoutMs } : {}) }) : undefined;
+    const specsOk = run !== undefined && run.failed === 0 && run.passed > 0;
+    const shadow = lastShadowDecision(key, now() - DAY_MS);
+    return {
+      checks: {
+        specs: run === undefined ? "none found" : `${run.passed} passed, ${run.failed} failed`,
+        shadow_decision: shadow === undefined ? "none in the last 24 h (not required)" : { at: local(shadow.at), ...(shadow.event_id !== undefined ? { event_id: shadow.event_id } : {}) },
+      },
+      refusals: specsOk ? [] : [run === undefined ? "it has no specs" : `its specs do not pass (${run.failed} failed${run.timedOut ? ", timed out" : ""}): ${run.specs.filter((s) => !s.ok).slice(0, 3).map((s) => `${s.name}: ${s.error}`).join("; ")}`],
+    };
+  };
+
   const develop: AnnotatedTool[] = [
     annotate(
       tool(
@@ -616,7 +635,7 @@ export function createDevelopTools(deps: DevelopToolDeps): AnnotatedTool[] {
             if (widened.length > 0) throw new Error(`allowlist.json: this would let Teobeanie switch ${widened.join(", ")}; only scope_operate does that, with the reason`);
           }
           if (p === "heuristics.json" && readInstances(content).some((i) => i.mode === "active" && readInstance(heuristicsText() ?? '{"instances":[]}', `${i.heuristic}/${i.id}`)?.mode !== "active")) {
-            throw new Error("heuristics.json: this would make an instance active; only instance_mode does that, after its checks");
+            throw new Error("heuristics.json: this would make an instance active; only instance_mode or instance_upsert do that, after their checks");
           }
           const o = await deps.reloader.write({ by: by(), apply: () => writeFiles(deps.configDir, { [p]: content }) });
           return applied(o, { path: p });
@@ -791,12 +810,13 @@ export function createDevelopTools(deps: DevelopToolDeps): AnnotatedTool[] {
     annotate(
       tool(
         "instance_upsert",
-        "Add an instance to heuristics.json, or change one, in shadow or off: never active (instance_mode does that, after its checks), and never an instance that is active now (add a twin instead: twinOf names the instance it runs beside, in shadow, on the same inputs). Checked as the panel checks it, then applied through the reload, all or nothing. One revision.",
+        "Add an instance to heuristics.json, or change one, in shadow (the default), off or active. Shadow first is optional: active is refused unless the heuristic's specs pass now (they are run), unless override_reason says why (journaled). Never changes an instance that is active now (add a twin instead: twinOf names the instance it runs beside, in shadow, on the same inputs; or take it to shadow with instance_mode first). Checked as the panel checks it, then applied through the reload, all or nothing. One revision; the answer names the rollback.",
         {
           heuristic: { type: "string" },
           id: { type: "string", description: "kebab-case, unique per heuristic; it names the journal stream" },
           params: { type: "object" },
-          mode: { type: "string", enum: ["shadow", "off"], description: "default shadow" },
+          mode: { type: "string", enum: ["shadow", "off", "active"], description: "default shadow; active acts at once, after its specs pass" },
+          override_reason: { type: "string", description: "active only: why the specs are skipped: the owner's words; journaled" },
           twinOf: { type: "string", description: "<heuristic>/<id> of the instance this one is a shadow twin of" },
           alerts: { type: "boolean" },
           notifyPerHour: { type: "number" },
@@ -807,12 +827,24 @@ export function createDevelopTools(deps: DevelopToolDeps): AnnotatedTool[] {
           const id = str(a, "id");
           if (heuristic === undefined || id === undefined) throw new Error("heuristic and id are required");
           const mode = str(a, "mode") ?? "shadow";
-          if (mode === "active") throw new Error("instance_upsert never makes an instance active: instance_mode does, after the specs and a day of shadow decisions");
-          if (mode !== "shadow" && mode !== "off") throw new Error('mode is "shadow" or "off"');
+          if (mode !== "shadow" && mode !== "off" && mode !== "active") throw new Error('mode is "shadow", "off" or "active"');
+          const override = str(a, "override_reason")?.trim().slice(0, 300) || undefined;
           const twinOf = str(a, "twinOf");
+          const key = `${heuristic}/${id}`;
+          // Before the edit: an instance already active is refused below, whatever its specs.
+          const existing = heuristicsText();
+          if (existing !== undefined && readInstance(existing, key)?.mode === "active") throw new Error(`${key} is active: instance_upsert never changes an active instance. Add a twin (twinOf: "${key}") with the change, or take it to shadow with instance_mode first`);
+          const checks: Record<string, unknown> = {};
+          if (mode === "active") {
+            if (twinOf !== undefined) throw new Error("a twin starts in shadow: make it active with instance_mode, which hands its original's role over");
+            const c = await activeChecks(key, heuristic);
+            Object.assign(checks, c.checks);
+            if (c.refusals.length > 0 && override === undefined) throw new Error(`refused: ${key} is not made active because ${c.refusals.join(", and ")}. Add it in shadow, or give override_reason (journaled) only on the owner's say-so`);
+            if (c.refusals.length > 0) checks["overridden"] = c.refusals;
+          }
+          const parent = deps.revisions.last()?.revision;
           if (twinOf !== undefined && !/^[a-z0-9-]+\/[a-z0-9-]+$/.test(twinOf)) throw new Error("twinOf is an instance key, <heuristic>/<id>");
           const def = defOf(heuristic);
-          const key = `${heuristic}/${id}`;
           const fields = {
             mode,
             params: a["params"] ?? {},
@@ -838,10 +870,14 @@ export function createDevelopTools(deps: DevelopToolDeps): AnnotatedTool[] {
               if (problems.length > 0) throw new Error([...new Set(problems)].join("; "));
               let next = before === undefined ? addInstance(current, { heuristic, id, ...fields }) : replaceInstance(current, key, fields);
               if (twinOf !== undefined) next = setInstanceField(next, key, "twinOf", twinOf);
-              return { text: next, summary: `${describeEdit(key, before, readInstance(next, key))}${twinOf !== undefined ? `, twin of ${twinOf}` : ""}` };
+              return { text: next, summary: `${describeEdit(key, before, readInstance(next, key))}${twinOf !== undefined ? `, twin of ${twinOf}` : ""}${checks["overridden"] !== undefined ? ` (override: ${override})` : ""}` };
             },
           });
-          return applied(o, { instance: key, mode });
+          return {
+            ...applied(o, { instance: key, mode }),
+            ...(Object.keys(checks).length > 0 ? { checks } : {}),
+            ...(mode === "active" && parent !== undefined && o.journaled?.revision !== undefined ? { rollback: `rollback with n: ${parent}` } : {}),
+          };
         },
       ),
       "write",
@@ -907,7 +943,7 @@ export function createDevelopTools(deps: DevelopToolDeps): AnnotatedTool[] {
     annotate(
       tool(
         "instance_mode",
-        "Set an instance's mode: off, shadow (decides and journals, never acts) or active (acts through the SafeActuator). Active is refused unless the instance's specs pass now (they are run) and it decided in shadow within the last 24 h, unless override_reason says why (journaled). Taking a guard out of active also needs a reason. One revision; the answer names the rollback.",
+        "Set an instance's mode: off, shadow (decides and journals, never acts) or active (acts through the SafeActuator). Active is refused unless the instance's specs pass now (they are run), unless override_reason says why (journaled). Shadow first is optional: the answer says when it last decided in shadow. Taking a guard out of active also needs a reason. One revision; the answer names the rollback.",
         {
           key: { type: "string", description: "instance key, <heuristic>/<id>" },
           mode: { type: "string", enum: ["off", "shadow", "active"] },
@@ -924,16 +960,8 @@ export function createDevelopTools(deps: DevelopToolDeps): AnnotatedTool[] {
           const running = deps.instances().find((i) => i.key === key);
           const checks: Record<string, unknown> = {};
           if (mode === "active" && configured.mode !== "active") {
-            const files = specsOf(configured.heuristic);
-            const run = files.length > 0 ? await runSpecs({ configDir: deps.configDir, files, ...(deps.specTimeoutMs !== undefined ? { timeoutMs: deps.specTimeoutMs } : {}) }) : undefined;
-            const specsOk = run !== undefined && run.failed === 0 && run.passed > 0;
-            const shadow = lastShadowDecision(key, now() - DAY_MS);
-            checks["specs"] = run === undefined ? "none found" : `${run.passed} passed, ${run.failed} failed`;
-            checks["shadow_decision"] = shadow === undefined ? "none in the last 24 h" : { at: local(shadow.at), ...(shadow.event_id !== undefined ? { event_id: shadow.event_id } : {}) };
-            const refusals = [
-              ...(!specsOk ? [run === undefined ? "it has no specs" : `its specs do not pass (${run.failed} failed${run.timedOut ? ", timed out" : ""}): ${run.specs.filter((s) => !s.ok).slice(0, 3).map((s) => `${s.name}: ${s.error}`).join("; ")}`] : []),
-              ...(shadow === undefined ? ["it has not decided in shadow within the last 24 h"] : []),
-            ];
+            const { checks: c, refusals } = await activeChecks(key, configured.heuristic);
+            Object.assign(checks, c);
             if (refusals.length > 0 && override === undefined) throw new Error(`refused: ${key} stays ${configured.mode ?? "shadow"} because ${refusals.join(", and ")}. Give override_reason (journaled) only on the owner's say-so`);
             if (refusals.length > 0) checks["overridden"] = refusals;
           }
@@ -1123,5 +1151,5 @@ export function createDevelopTools(deps: DevelopToolDeps): AnnotatedTool[] {
 }
 
 /** The server's instructions, after the read tools' own (tools.ts INSTRUCTIONS). */
-export const DEVELOP_INSTRUCTIONS = `Work in this order: explore (the read tools), develop in shadow, then operate. Develop: package_list, package_install (a starter package), package_scaffold (a new one), file_read and file_write (the working set), types, test_run (specs), replay (the recorder's last days), scope_add (observe only), instance_upsert (shadow or off), package_export. Operate: instance_mode, scope_operate, rollback, promote, pause, resume, command; revisions, revision_diff and twin_compare show what changed. Every write is one revision of the working set, applied all or nothing and journaled with you as mcp:<you>; the answer names the revision and the one to roll back to. No tool switches a device: behaviours act, through the SafeActuator.
-The agent skills (onboard, develop, operate, explain) carry the guardrails: show the owner the specs, the replay and a day of shadow decisions, get a yes, name the rollback revision, then act; never pause or weaken a guard; never widen operate without saying which entity and why. The platform checks too: active needs passing specs and a shadow decision in the last day (or a journaled override_reason).`;
+export const DEVELOP_INSTRUCTIONS = `Work in this order: explore (the read tools), develop in shadow, then operate. Develop: package_list, package_install (a starter package), package_scaffold (a new one), file_read and file_write (the working set), types, test_run (specs), replay (the recorder's last days), scope_add (observe only), instance_upsert (shadow or off; active when the owner skips shadow), package_export. Operate: instance_mode, scope_operate, rollback, promote, pause, resume, command; revisions, revision_diff and twin_compare show what changed. Every write is one revision of the working set, applied all or nothing and journaled with you as mcp:<you>; the answer names the revision and the one to roll back to. No tool switches a device: behaviours act, through the SafeActuator.
+The agent skills (onboard, develop, operate, explain) carry the guardrails: show the owner the specs, the replay and a day of shadow decisions (unless the owner skips shadow), get a yes, name the rollback revision, then act; never pause or weaken a guard; never widen operate without saying which entity and why. The platform checks too: active needs passing specs (or a journaled override_reason); shadow first is the default, not a platform rule.`;

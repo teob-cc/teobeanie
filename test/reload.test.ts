@@ -9,7 +9,9 @@ import { Hono } from "hono";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createSqliteJournal } from "@lambda-house/teob-ts/sqlite";
 import { houseScope } from "../src/allowlist.js";
+import type { HaEntityState } from "@lambda-house/teob-ts/ha";
 import { defineHeuristic, setTimer } from "../src/kernel/heuristic.js";
+import { keep, rule } from "../src/kernel/rule.js";
 import { createHeuristicHost, type InstanceConfig } from "../src/kernel/host.js";
 import { createSafeActuator } from "../src/kernel/actuator.js";
 import { createHouseService } from "../src/house/service.js";
@@ -145,6 +147,47 @@ describe("reloading the heuristic host", () => {
     expect(reject([inst("a"), inst("a")])).toThrow(/duplicate instance probe\/a/);
     expect({ instances: t.host.instances(), owners: [...t.actuator.owners()] }).toEqual(before);
     void t.close();
+  });
+});
+
+describe("a rule taken from shadow to active", () => {
+  // Motion on: the lamp on; otherwise left alone.
+  const lamp = rule<{ sensor: string; light: string }>("lamp", (w, p) => w.entity(p.light).to(w.entity(p.sensor).is("on") ? "on" : keep));
+  const state = (entity_id: string, s: string): HaEntityState => ({ entity_id, state: s, attributes: {}, last_changed: "", last_updated: "" });
+
+  const run = async (light: string) => {
+    const live: Record<string, string> = { "binary_sensor.a_motion": "on", "light.a": light };
+    const calls: string[] = [];
+    const actuator = createSafeActuator({ ha: { callService: async (req) => (calls.push(`${req.domain}.${req.service} ${JSON.stringify(req.target?.entity_id)}`), { context: { id: "x" } }) } });
+    const config = (mode: "shadow" | "active"): InstanceConfig[] => [{ heuristic: "lamp", id: "a", mode, params: { sensor: "binary_sensor.a_motion", light: "light.a" } }];
+    const host = createHeuristicHost({ library: [lamp], instances: config("shadow"), actuator, liveState: (e) => (live[e] === undefined ? undefined : state(e, live[e]!)), scope: everything, forceShadow: false, log: noLog });
+    const journal = createSqliteJournal({ path: join(mkdtempSync(join(tmpdir(), "teobeanie-shadow-")), "journal.db") });
+    host.attach(journal);
+    const changed = () => journal.queryEvents({ category: "lamp", limit: 100 }).filter((r) => r.manifest === "DesiredChanged").map((r) => r.payload);
+    await host.start({ subscribeTrigger: async () => async () => {} });
+    // In shadow: "on", recorded as not sent.
+    await vi.waitFor(() => expect(changed()).toEqual([{ tag: "DesiredChanged", entity: "light.a", from: null, to: "on", shadow: true }]));
+    expect(calls).toEqual([]);
+
+    const prepared = host.prepare({ library: [lamp], instances: config("active"), scope: everything });
+    await prepared.commit();
+    // Active: the same answer is sent, once.
+    await vi.waitFor(() => expect(changed()).toHaveLength(2));
+    expect(changed()).toContainEqual({ tag: "DesiredChanged", entity: "light.a", from: null, to: "on" });
+    await sleep(50);
+    await host.stop();
+    journal.close();
+    return calls;
+  };
+
+  it("sends the answer it gave in shadow when it is still the answer", async () => {
+    const calls = await run("off");
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatch(/^light\.turn_on .*light\.a/);
+  });
+
+  it("leaves a light already there alone", async () => {
+    expect(await run("on")).toEqual([]);
   });
 });
 

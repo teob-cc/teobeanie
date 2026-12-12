@@ -199,6 +199,7 @@ export function decideStep<S>(
     now: input.at,
     params,
     instance,
+    mode: gate.mode,
     get,
     value: (entity) => get(entity)?.value,
     timer(id) {

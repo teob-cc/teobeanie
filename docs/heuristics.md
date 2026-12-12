@@ -846,6 +846,11 @@ The kernel also guarantees:
 | `shadow` | yes | yes | vetted, journaled as `ActionSuppressed`, never sent (nor resent) |
 | `active` | yes | yes | vetted, `ActionRequested`, executed, `ActionCompleted`; a notice a restart cut off is resent once |
 
+Shadow first is optional: an instance may go in active at once (`instance_upsert` with
+`mode: "active"`, or the panel), once its specs pass. A rule's answers given in shadow
+are journaled as not sent (`DesiredChanged` with `shadow: true`); once active, such an
+answer counts as none yet, so it is sent, or settled when the entity already is there.
+
 The add-on option `shadow_mode: true` (an emergency switch, off by default; always on in
 standalone mode) forces every active instance to shadow.
 

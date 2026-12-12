@@ -272,18 +272,35 @@ describe("develop tools: one revision each, by mcp:<caller>", () => {
     expect((await h.call("scope_add", { entity: "light.hall", operate: true })).error).toMatch(/scope_operate/);
     expect((await h.call("file_write", { path: "allowlist.json", content: ALLOWLIST.replace('{ "id": "switch.coffee_machine" }', '{ "id": "switch.coffee_machine", "operate": true }') })).error).toMatch(/only scope_operate/);
     const active = h.read("heuristics.json").replace('"mode": "shadow"', '"mode": "active"');
-    expect((await h.call("file_write", { path: "heuristics.json", content: active })).error).toMatch(/only instance_mode/);
-    expect((await h.call("instance_upsert", { ...GATE, mode: "active" })).error).toMatch(/never makes an instance active/);
+    expect((await h.call("file_write", { path: "heuristics.json", content: active })).error).toMatch(/only instance_mode or instance_upsert/);
+    expect((await h.call("instance_upsert", { ...GATE, id: "gate-next", mode: "active", twinOf: "relay-pulse/gate" })).error).toMatch(/a twin starts in shadow/);
+  });
+
+  it("instance_upsert makes an instance active at once when its specs pass, without shadow first", async () => {
+    const h = await house();
+    const n = h.revisions();
+    const up = await h.call("instance_upsert", { ...GATE, mode: "active" });
+    expect(up.error).toBeUndefined();
+    expect(up.out).toMatchObject({ mode: "active", rollback: `rollback with n: ${n}`, checks: { specs: "3 passed, 0 failed", shadow_decision: "none in the last 24 h (not required)" } });
+    expect(h.host.instances().find((i) => i.key === "relay-pulse/gate")!.mode).toBe("active");
+    // Active now: instance_upsert no longer changes it.
+    expect((await h.call("instance_upsert", { ...GATE, mode: "active" })).error).toMatch(/is active: instance_upsert never changes an active instance/);
+    // A house file without specs: refused, unless the owner says so.
+    expect((await h.call("instance_upsert", { ...PORCH, mode: "active" })).error).toMatch(/is not made active because it has no specs/);
+    const over = await h.call("instance_upsert", { ...PORCH, mode: "active", override_reason: "the owner tried it by hand" });
+    expect(over.error).toBeUndefined();
+    expect(h.changes().at(-1)).toMatchObject({ summary: expect.stringContaining("override: the owner tried it by hand") });
   });
 });
 
 describe("operate tools", () => {
-  it("refuses active without passing specs or without a shadow decision, and allows it with an override, journaled", async () => {
+  it("refuses active without passing specs, allows it with an override, journaled, and needs no shadow first", async () => {
     const h = await house();
-    // No shadow decision yet: refused, though the specs pass.
+    // No shadow decision yet: allowed, as the specs pass; the answer says so.
     const early = await h.call("instance_mode", { key: "relay-pulse/gate", mode: "active" });
-    expect(early.error).toMatch(/has not decided in shadow within the last 24 h/);
-    expect(early.error).not.toMatch(/specs/);
+    expect(early.error).toBeUndefined();
+    expect(early.out["checks"]).toMatchObject({ specs: "3 passed, 0 failed", shadow_decision: "none in the last 24 h (not required)" });
+    expect((await h.call("instance_mode", { key: "relay-pulse/gate", mode: "shadow" })).ok).toBe(true);
     await h.shadowDecision();
     // A failing spec: refused, with the failure.
     const spec = h.read("packages/relay-pulse/relay-pulse.test.ts").replace('pressMs: 1000, recheckMs: 5000 };\n\n  it("releases', 'pressMs: 1000, recheckMs: 5000 };\n\n  it("is wrong", () => expect(1).toBe(2));\n\n  it("releases');
@@ -301,12 +318,12 @@ describe("operate tools", () => {
     expect(over.out).toMatchObject({ mode: "active", rollback: `rollback with n: ${n}` });
     expect(h.changes().at(-1)).toMatchObject({ by: "mcp:agent:tester", summary: expect.stringContaining("override: the owner accepts the red spec for tonight") });
     expect(h.host.instances().find((i) => i.key === "relay-pulse/gate")!.mode).toBe("active");
-    // And with the spec green and a shadow decision, no override is needed.
+    // And with the spec green, no override is needed; the shadow decision is reported.
     expect((await h.call("file_write", { path: "packages/relay-pulse/relay-pulse.test.ts", content: readFileSync(join(STARTER_DIR, "relay-pulse", "relay-pulse.test.ts"), "utf8") })).ok).toBe(true);
     expect((await h.call("instance_mode", { key: "relay-pulse/gate", mode: "shadow" })).ok).toBe(true);
     const green = await h.call("instance_mode", { key: "relay-pulse/gate", mode: "active" });
     expect(green.error).toBeUndefined();
-    expect(green.out["checks"]).toMatchObject({ specs: "3 passed, 0 failed" });
+    expect(green.out["checks"]).toMatchObject({ specs: "3 passed, 0 failed", shadow_decision: { at: expect.any(String) } });
   });
 
   it("a house file without specs cannot go active without an override", async () => {
