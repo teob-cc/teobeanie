@@ -427,9 +427,10 @@ rejects it, and journaled as the next revision with `by: mcp:<caller>`
 The platform's own guardrails sit in the tools, under the ones the agent skills carry:
 `file_write` never adds `operate` or makes an instance active, `scope_add` only
 observes, `instance_upsert` never touches an active instance (a twin does), and
-`instance_mode` makes an instance active only when its specs pass now and it decided
-in shadow within the last 24 hours, else with an `override_reason` that is journaled
-in the revision's summary; a guard leaves active only with one too. The pause never
+`instance_mode` (or `instance_upsert` adding an instance as active) makes an instance
+active only when its specs pass now, else with an `override_reason` that is journaled
+in the revision's summary; a guard leaves active only with one too. Shadow first is
+optional: the answer reports the instance's last shadow decision of the day, if any. The pause never
 stops a guard (the kernel's rule).
 
 ## 6. Scaffolding and the working set

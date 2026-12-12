@@ -106,8 +106,7 @@ get a spec with `simulate()` first (made-up entity names).
    nodes, reads them back). Same seconds:
 3. `instance_mode` with the instance's `key` and `mode: "active"` (the `operate` skill:
    the rollback revision named first, one instance per step, the `shadow_mode` switch
-   must be off). Its specs must pass and it must have decided in shadow within the last
-   day, or the add-on refuses.
+   must be off). Its specs must pass, or the add-on refuses.
 4. Start a watcher and keep it running for at least a day:
    `node $NR/cutover-watch.mjs <heuristic>/<id> <entities...> >> cutover.log`
    It prints Teobeanie's decisions and calls, state changes with who made them (Teobeanie, a

@@ -17,8 +17,9 @@ over SSH: the fallback at the end.
 
 ## Rules
 
-- **Shadow only.** A new instance goes in with `instance_upsert` and `mode: "shadow"`.
-  This skill never makes one active; that is the `operate` skill, with the owner's yes.
+- **Shadow by default.** A new instance goes in with `instance_upsert` and `mode: "shadow"`.
+  This skill never makes one active; that is the `operate` skill, with the owner's yes
+  (it may add one straight to active when the owner asks to skip shadow).
   *Why:* shadow decides and journals without acting, so a mistake costs nothing.
 - **Scope narrowly.** `scope_add` adds what the behaviour watches and reads, observed
   only. An instance that switches an entity needs it operable, and that is
