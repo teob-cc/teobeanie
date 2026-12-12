@@ -237,6 +237,11 @@ export interface RuleState {
   sent?: Record<string, number>;
   /** Entities a user changed away from the desired value: left alone until the answer changes (yieldToUsers). */
   yielded?: Record<string, string>;
+  /**
+   * Entities whose desired value was decided in shadow and so never sent. Once active,
+   * the rule treats them as unanswered: the same answer is then sent, not taken as done.
+   */
+  shadowed?: string[];
   /** held/within bookkeeping: when each tracked condition last changed. */
   track: Record<string, Track>;
   /** Entities read but not watched, already reported. */
@@ -244,7 +249,8 @@ export interface RuleState {
 }
 
 export type RuleEvent =
-  | { tag: "DesiredChanged"; entity: string; from: Json; to: Json; at?: number }
+  /** shadow: decided in shadow mode, so not sent. */
+  | { tag: "DesiredChanged"; entity: string; from: Json; to: Json; at?: number; shadow?: true }
   /** An enforcing rule set an entity back to its desired value after it drifted. */
   | { tag: "Reasserted"; entity: string; to: Json; was: string; at: number }
   /** An enforcing rule left an entity a user changed (user null: back at the desired value, enforced again). */
@@ -661,6 +667,7 @@ function asRuleState(state: unknown): RuleState {
     unwatched: s.unwatched ?? [],
     ...(s.sent !== undefined ? { sent: s.sent } : {}),
     ...(s.yielded !== undefined ? { yielded: s.yielded } : {}),
+    ...(s.shadowed !== undefined ? { shadowed: s.shadowed } : {}),
   };
 }
 
@@ -802,6 +809,11 @@ export function rule<P = void>(id: string, fn: RuleFn<P>, opts: RuleOptions<P> =
       const state = asRuleState(recovered);
       const { result, scope: s } = evaluate(ctx.params, ctx.now, (e) => ctx.get(e), state.track, ctx.house, (name) => (ctx.fact as (n: string) => FactReading | undefined)(name));
       const enforce = enforcing(ctx.params);
+      // In shadow every answer is recorded as not sent. Active, an answer only shadow gave
+      // counts as no answer: the first one is sent (or settled, when already there).
+      const inShadow = ctx.mode === "shadow";
+      const unsent = new Set(inShadow ? [] : (state.shadowed ?? []));
+      const mark = inShadow ? ({ shadow: true } as const) : {};
 
       const events: RuleEvent[] = [];
       const actions: Action[] = [];
@@ -809,9 +821,10 @@ export function rule<P = void>(id: string, fn: RuleFn<P>, opts: RuleOptions<P> =
       const settled: string[] = [];
       for (const [entityId, value] of wantsOf(id, result)) {
         if (value === keep) continue;
-        const from = state.desired[entityId];
+        const from = unsent.has(entityId) ? undefined : state.desired[entityId];
         if (value === release) {
-          if (from !== undefined && from !== null) events.push({ tag: "DesiredChanged", entity: entityId, from, to: null });
+          if (from !== undefined && from !== null) events.push({ tag: "DesiredChanged", entity: entityId, from, to: null, ...mark });
+          else if (unsent.has(entityId)) events.push({ tag: "DesiredChanged", entity: entityId, from: null, to: null });
           continue;
         }
         const to = value as Json;
@@ -842,18 +855,18 @@ export function rule<P = void>(id: string, fn: RuleFn<P>, opts: RuleOptions<P> =
           changes.push(`${short(entityId)} back to ${fmtDesired(to)} (drifted: ${describeDrift(o, to)})`);
           continue;
         }
-        // First opinion on an entity at start, or any new answer of a settling rule: leave
-        // it alone when it already is there.
+        // First opinion on an entity at start or after shadow, or any new answer of a
+        // settling rule: leave it alone when it already is there.
         const settles = settling(ctx.params);
         if (
           (settles && alreadyState(entityId, ctx.get(entityId), to)) ||
-          (input.kind === "start" && from === undefined && already(ctx.get(entityId), to))
+          ((input.kind === "start" || unsent.has(entityId)) && from === undefined && already(ctx.get(entityId), to))
         ) {
-          events.push({ tag: "DesiredChanged", entity: entityId, from: null, to });
+          events.push({ tag: "DesiredChanged", entity: entityId, from: null, to, ...mark });
           settled.push(`${short(entityId)} already ${fmtDesired(to)}`);
           continue;
         }
-        events.push({ tag: "DesiredChanged", entity: entityId, from: from ?? null, to, ...(enforce !== undefined ? { at: ctx.now } : {}) });
+        events.push({ tag: "DesiredChanged", entity: entityId, from: from ?? null, to, ...(enforce !== undefined ? { at: ctx.now } : {}), ...mark });
         actions.push(...actionsFor(entityId, from, to));
         changes.push(`${short(entityId)} → ${fmtDesired(to)}`);
       }
@@ -884,10 +897,14 @@ export function rule<P = void>(id: string, fn: RuleFn<P>, opts: RuleOptions<P> =
       const state = asRuleState(recovered);
       switch (event.tag) {
         case "DesiredChanged": {
+          const others = (state.shadowed ?? []).filter((e) => e !== event.entity);
+          const shadowed = event.shadow === true ? [...others, event.entity] : others;
+          const { shadowed: _was, ...rest } = state;
           const next: RuleState = {
-            ...state,
+            ...rest,
             desired: { ...state.desired, [event.entity]: event.to },
             ...(event.at !== undefined ? { sent: { ...state.sent, [event.entity]: event.at } } : {}),
+            ...(shadowed.length > 0 ? { shadowed } : {}),
           };
           // A new answer: a user's earlier change no longer stands.
           if (next.yielded?.[event.entity] !== undefined) {
