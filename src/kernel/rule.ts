@@ -898,7 +898,8 @@ export function rule<P = void>(id: string, fn: RuleFn<P>, opts: RuleOptions<P> =
       switch (event.tag) {
         case "DesiredChanged": {
           const others = (state.shadowed ?? []).filter((e) => e !== event.entity);
-          const shadowed = event.shadow === true ? [...others, event.entity] : others;
+          const { shadow: unsent } = event;
+          const shadowed = unsent === true ? [...others, event.entity] : others;
           const { shadowed: _was, ...rest } = state;
           const next: RuleState = {
             ...rest,
