@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — shadow first is optional
+## 0.8.9 — shadow first is optional
 
 - **A behaviour taken from shadow to active acts on what it already decided.** A rule
   remembered the answers it gave in shadow as if it had acted on them. Made active while
