@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased — shadow first is optional
+
+- **A behaviour taken from shadow to active acts on what it already decided.** A rule
+  remembered the answers it gave in shadow as if it had acted on them. Made active while
+  its answer still stood (a sensor light, with someone in the room), it saw nothing new
+  and switched nothing: the light stayed off, and the rule then took it for switched off
+  by hand. An answer given in shadow is now journaled as not sent (`DesiredChanged` with
+  `shadow: true`); once active, the rule sends it, or leaves the entity alone when it
+  already is there. Answers given in shadow before this version carry no such mark: such
+  an instance acts from its next new answer (a sensor light: the next visit after the
+  room has been empty for the run-on).
+- **Shadow first is optional.** `instance_mode` makes an instance active when its specs
+  pass; it no longer waits for a shadow decision within the last 24 hours. The answer
+  still says when it last decided in shadow. `instance_upsert` can add an instance as
+  active at once, after the same specs check, and names the revision to roll back to.
+  A failing spec still needs the owner's `override_reason`, journaled. The agent skills
+  keep shadow as the default, and leave skipping it to the owner.
+
 ## 0.8.8 — no more stalls during a burst of activity
 
 - **Teobeanie no longer freezes for seconds at a time.** The timeline of service calls
