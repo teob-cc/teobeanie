@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.8.10 — security updates of the web server libraries
+## Unreleased — security updates of the web server libraries
 
 - **The libraries that serve the panel and the MCP endpoint are updated**: `hono` 4.13.28
   and `@hono/node-server` 2.1.13. They fix published security problems, among them
