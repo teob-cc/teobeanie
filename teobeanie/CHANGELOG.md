@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — security updates of the web server libraries
+
+- **The libraries that serve the panel and the MCP endpoint are updated**: `hono` 4.13.28
+  and `@hono/node-server` 2.1.13. They fix published security problems, among them
+  GHSA-fchq-xxfc-3c5m (`hono`), and GHSA-rmxm-3fg6-px4f, GHSA-jpvv-r467-5p4w and
+  GHSA-qv5m-9pm6-hqp3 (`@hono/node-server`). The panel's build tools are updated too.
+  Nothing changes in how Teobeanie behaves.
+
 ## 0.8.9 — shadow first is optional
 
 - **A behaviour taken from shadow to active acts on what it already decided.** A rule
