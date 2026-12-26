@@ -5,6 +5,11 @@ packages:
 allowBuilds:
   better-sqlite3: true
   esbuild: true
+# teob-ts is this project's own framework. pnpm added this entry because 0.4.3 was less than a day old when it was
+# taken; it can go once the release is older than that.
+minimumReleaseAgeExclude:
+  - '@lambda-house/teob-ts@0.4.3'
+
 # Framework development against a local teob-ts checkout: add
 #   overrides:
 #     '@lambda-house/teob-ts': link:../teob-ts

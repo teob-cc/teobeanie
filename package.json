@@ -21,7 +21,7 @@
   },
   "dependencies": {
     "@hono/node-server": "^2.1.13",
-    "@lambda-house/teob-ts": "^0.4.2",
+    "@lambda-house/teob-ts": "^0.4.3",
     "better-sqlite3": "^12.11.1",
     "hono": "^4.13.28",
     "sucrase": "^3.35.1"
