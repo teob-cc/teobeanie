@@ -15,8 +15,8 @@ importers:
         specifier: ^2.1.13
         version: 2.1.13(hono@4.13.28)
       '@lambda-house/teob-ts':
-        specifier: ^0.4.2
-        version: 0.4.2
+        specifier: ^0.4.3
+        version: 0.4.3
       better-sqlite3:
         specifier: ^12.11.1
         version: 12.11.1
@@ -343,8 +343,8 @@ packages:
   '@jridgewell/trace-mapping@0.3.31':
     resolution: {integrity: sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==}
 
-  '@lambda-house/teob-ts@0.4.2':
-    resolution: {integrity: sha512-nh/cDPYJJdc404u82NAIQk6Cs5MJYqGDtaxyCrOCEPryLIIqe4721qePFQHtTtuUttWoAl2ds9KupTuqX8YGWg==}
+  '@lambda-house/teob-ts@0.4.3':
+    resolution: {integrity: sha512-QTNLegTOHMxJ7bBubteUkzlIyHxl6wzRJBYgkwCSHh3col+RxjJ0HMeaAFxk2ArB5Q9mqLZ/qLlCe2Dlljc2cg==}
     hasBin: true
     peerDependencies:
       fast-check: ^4.0.0
@@ -1675,7 +1675,7 @@ snapshots:
       '@jridgewell/resolve-uri': 3.1.2
       '@jridgewell/sourcemap-codec': 1.5.5
 
-  '@lambda-house/teob-ts@0.4.2':
+  '@lambda-house/teob-ts@0.4.3':
     dependencies:
       '@hono/node-server': 2.1.13(hono@4.13.28)
       better-sqlite3: 12.11.1
