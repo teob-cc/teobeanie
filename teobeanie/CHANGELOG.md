@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.11
 
 - **The HTML sanitizer in the panel's rule editor is updated**: `dompurify` 3.5.2, which fixes
   GHSA-hrxw-jjj6-2g2j. The editor library asks for an older version, so Teobeanie now sets this one
