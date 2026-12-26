@@ -9,3 +9,7 @@ allowBuilds:
 #   overrides:
 #     '@lambda-house/teob-ts': link:../teob-ts
 # locally — never commit it: CI and the add-on image build from npm.
+
+# monaco-editor pins a dompurify older than the fix of GHSA-hrxw-jjj6-2g2j. Drop this once it pins 3.5.0 or later.
+overrides:
+  dompurify: ^3.5.0

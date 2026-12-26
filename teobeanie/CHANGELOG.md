@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **The HTML sanitizer in the panel's rule editor is updated**: `dompurify` 3.5.2, which fixes
+  GHSA-hrxw-jjj6-2g2j. The editor library asks for an older version, so Teobeanie now sets this one
+  itself. Nothing changes in how the editor behaves.
+
 ## 0.8.10 — security updates of the web server libraries
 
 - **The libraries that serve the panel and the MCP endpoint are updated**: `hono` 4.13.28
