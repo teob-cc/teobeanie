@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.12
 
 - **New package `stuck-sensor` 1.0.0: a chat message when a device hangs.** A smart meter's
   reader can keep sending its last values: nothing is unavailable, but nothing changes
