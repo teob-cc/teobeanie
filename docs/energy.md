@@ -65,7 +65,8 @@ What only a closed day can keep:
   state known) stays unattributed. The signals are kept 30 days, so older days have no
   split.
 - **The showers**: the `ShowerReported` events of `shower-summary` instances (the
-  water-meter package): count, litres, m³ and €.
+  water-meter package): count, litres, m³ and €. A shower whose gas is not known (the
+  gas meter did not move) counts with its litres only.
 - **Past prices** fetched from the price history, journaled as `PricesRecorded` in
   `teob-energy/prices`.
 

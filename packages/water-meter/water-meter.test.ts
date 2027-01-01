@@ -184,6 +184,15 @@ describe("shower-summary", () => {
     expect(sim.calls()).toEqual(["notify: Shower over: 64 L water and 0.200 m³ gas in 8 min, water €0.11 at €1.76/m³"]);
   });
 
+  it("a gas meter that did not move during a hot use: the gas is not known, never 0", () => {
+    const sim = simulate(showerSummary, p, world, { t0: morning, ...zone }).start();
+    sim.set("binary_sensor.boiler_hot_water", "on");
+    flow(sim, 1000, 8);
+    sim.advance(minutes(2 + 6));
+    expect(sim.calls()).toEqual(["notify: Shower over: 64 L water (gas not known: the meter did not move) in 8 min, water €0.11 at €1.76/m³"]);
+    expect(sim.journal.find((j) => j.event.tag === "ShowerReported")?.event).toMatchObject({ litres: 64, gasM3: null, cost: null });
+  });
+
   it("without a new gas reading, sums up after gasWaitMin with the gas so far", () => {
     const sim = simulate(showerSummary, { ...p, gasPrice: undefined, gasPricePerM3: 1.2 }, world, { t0: morning, ...zone }).start();
     sim.set("binary_sensor.boiler_hot_water", "on");

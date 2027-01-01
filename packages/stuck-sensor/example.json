@@ -1,0 +1,10 @@
+{
+  "heuristic": "stuck-sensor",
+  "id": "smart-meter",
+  "mode": "shadow",
+  "params": {
+    "name": "Smart meter",
+    "sensors": ["sensor.grid_power_import", "sensor.grid_power_export"],
+    "stuckAfterMin": 15
+  }
+}

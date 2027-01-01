@@ -39,9 +39,9 @@ describe("the starter set", async () => {
   const starters = starterPackages();
   const lib = await loadLibrary(tmp(), noLog, undefined, { withStarter: true });
 
-  it("is the twelve packages, every one loading with its manifest", () => {
+  it("is the thirteen packages, every one loading with its manifest", () => {
     expect(starters.map((s) => s.name)).toEqual([
-      "appliance", "button", "climate-guard", "door-watch", "garage-door", "hold", "leak-guard", "relay-pulse", "sensor-light", "sun-screen", "trigger", "water-meter",
+      "appliance", "button", "climate-guard", "door-watch", "garage-door", "hold", "leak-guard", "relay-pulse", "sensor-light", "stuck-sensor", "sun-screen", "trigger", "water-meter",
     ]);
     expect(lib.packages.map((p) => p.name)).toEqual(starters.map((s) => s.name));
     expect(lib.packages.every((p) => p.origin === "starter" && !p.modified && !p.installed)).toBe(true);
@@ -50,7 +50,7 @@ describe("the starter set", async () => {
   it("keeps every heuristic id existing houses use", () => {
     expect(lib.heuristics.map((d) => d.id).sort()).toEqual([
       "appliance-auto-off", "button", "button-cover", "climate-guard", "door-nag", "follow-with-run-on", "garage-door", "hold",
-      "leak-shutoff", "night-leak", "occupancy-light", "relay-pulse", "screen-guard", "sensor-light", "shower-summary", "sustained-notice", "trigger",
+      "leak-shutoff", "night-leak", "occupancy-light", "relay-pulse", "screen-guard", "sensor-light", "shower-summary", "stuck-sensor", "sustained-notice", "trigger",
     ]);
   });
 

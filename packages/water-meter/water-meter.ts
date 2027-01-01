@@ -149,7 +149,7 @@ const SHOWER_PARAMS = param.object({
     .text()
     .default(SHOWER_TEXT)
     .doc(
-      "The summary; {used} (\"64 L water and 0.200 m³ gas\") and {costs} (\", €0.32 (water €0.11 at €1.76/m³, gas €0.21 at €1.04/m³)\") hold only what is known, never a ?; " +
+      "The summary; {used} (\"64 L water and 0.200 m³ gas\") and {costs} (\", €0.32 (water €0.11 at €1.76/m³, gas €0.21 at €1.04/m³)\") hold only what is known, never a ?, and {used} says when the gas meter did not move; " +
         "{litres}, {gas}, {minutes}, {cost}, {waterCost}, {gasCost}, {waterPrice} and {gasPrice} are filled in too (? when unknown).",
     ),
 });
@@ -222,8 +222,11 @@ export const showerSummary = defineHeuristic<ShowerSummaryParams, ShowerState, S
     // The summary of an ended use, from the gas meter as it reads now.
     const settle = (ended: Ended): { why: string; events: ShowerEvent[]; actions: ReturnType<typeof notify>[] } => {
       const gasNow = num(p.gas);
-      const gasM3 = ended.gasStart !== null && gasNow !== null ? Math.max(0, gasNow - ended.gasStart) : null;
-      const hot = p.hotWater ? ended.hot : gasM3 !== null && gasM3 >= (p.minGasM3 ?? 0.05);
+      const metered = ended.gasStart !== null && gasNow !== null ? Math.max(0, gasNow - ended.gasStart) : null;
+      const hot = p.hotWater ? ended.hot : metered !== null && metered >= (p.minGasM3 ?? 0.05);
+      // The boiler heated water, so gas was burned: a meter that did not move hangs or lags. Not known, never 0.
+      const gasStill = p.hotWater !== undefined && metered === 0;
+      const gasM3 = gasStill ? null : metered;
       if (!hot) {
         const reason = p.hotWater ? `no hot water during ${ended.litres} L` : `${gasM3 ?? "?"} m³ gas with ${ended.litres} L: cold water`;
         return { why: reason, events: [{ tag: "UseSettled", reason }], actions: [] };
@@ -244,11 +247,11 @@ export const showerSummary = defineHeuristic<ShowerSummaryParams, ShowerState, S
         gasCost: or(gasCost, 2),
         waterPrice: or(p.waterPricePerM3 ?? null, 2),
         gasPrice: or(gasPrice, 2),
-        used: gasM3 === null ? `${ended.litres} L water` : `${ended.litres} L water and ${fixed(gasM3, 3)} m³ gas`,
+        used: gasM3 === null ? `${ended.litres} L water${gasStill ? " (gas not known: the meter did not move)" : ""}` : `${ended.litres} L water and ${fixed(gasM3, 3)} m³ gas`,
         costs: costsText(waterCost, gasCost, cost, p.waterPricePerM3 ?? null, gasPrice),
       });
       return {
-        why: `${ended.litres} L of hot water, ${gasM3 ?? "?"} m³ gas`,
+        why: `${ended.litres} L of hot water, ${gasStill ? "the gas meter did not move" : `${gasM3 ?? "?"} m³ gas`}`,
         events: [{ tag: "ShowerReported", litres: ended.litres, gasM3, cost }],
         actions: [notify(text, { info: true })],
       };

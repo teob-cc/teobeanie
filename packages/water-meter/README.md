@@ -37,6 +37,10 @@ when that timer fires. The meter's last_changed is no sign of water: a meter tha
 writes the same total again (force_update) moves it every few seconds. A total that
 jumps (the meter's value set by hand) is a counter correction, never water used.
 
+With `hotWater`, a use the boiler heated took gas. When the gas meter did not move during
+it, the meter hangs or lags: the summary says the gas is not known, and leaves its cost
+out, instead of telling 0 m³. The stuck-sensor package tells when a meter hangs.
+
 ## Try it
 
 `example.json` is one instance. Copy it into the `instances` of `heuristics.json`, replace the

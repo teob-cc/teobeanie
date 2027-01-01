@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- **New package `stuck-sensor` 1.0.0: a chat message when a device hangs.** A smart meter's
+  reader can keep sending its last values: nothing is unavailable, but nothing changes
+  either. Give an instance a few sensors of the device that never stand still for long;
+  when none has changed for `stuckAfterMin` (default 30) one message says so, and one more
+  when they change again. The card and the daily summary show it in between.
+- **water-meter 1.2.0: a shower's gas is no longer told as 0.000 m³ when the gas meter did
+  not move.** With `hotWater` given, the boiler vouches that gas was burned, so the summary
+  says the gas is not known and leaves its cost out.
+
 ## 0.8.11
 
 - **The HTML sanitizer in the panel's rule editor is updated**: `dompurify` 3.5.2, which fixes
